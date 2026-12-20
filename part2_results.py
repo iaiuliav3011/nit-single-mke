@@ -43,25 +43,66 @@ def render_results(coords0, elements, edited_nodes, disp, df_elements, reactions
     st.plotly_chart(fig_3d, use_container_width=True)
 
     st.subheader("Плоские 2D-эпюры продольных сил N и прогибов по осям X и Z")
-    s_nodes = [0.0]
-    s_bars, n_bars = [], []
-    for idx, (i, j) in enumerate(elements):
-        L0 = float(np.linalg.norm(coords0[j] - coords0[i]))
-        s_start, s_end = s_nodes[-1], s_nodes[-1] + L0
-        s_nodes.append(s_end)
-        N_val = float(df_elements.loc[idx, "Усилие N (кН)"])
-        s_bars.extend([s_start, s_end, None])
-        n_bars.extend([N_val, N_val, None])
+    show_vals = st.checkbox("Показывать числовые подписи на эпюрах", value=True)
 
-    fig_2d = make_subplots(rows=3, cols=1, subplot_titles=("Эпюра продольных сил N (кН)", "Эпюра перемещений по оси X — ΔX (м)", "Эпюра прогибов по оси Z — ΔZ (м)"), vertical_spacing=0.11)
-    fig_2d.add_trace(go.Scatter(x=s_bars, y=n_bars, mode="lines", fill="tozeroy", line=dict(color="royalblue", width=2.5)), row=1, col=1)
-    fig_2d.add_trace(go.Scatter(x=s_nodes, y=disp[:, 0], mode="lines+markers", fill="tozeroy", line=dict(color="mediumseagreen", width=2.5), marker=dict(size=4)), row=2, col=1)
-    fig_2d.add_trace(go.Scatter(x=s_nodes, y=disp[:, 2], mode="lines+markers", fill="tozeroy", line=dict(color="crimson", width=2.5), marker=dict(size=4)), row=3, col=1)
-    fig_2d.update_xaxes(title_text="Длина нити s (м)", showgrid=True)
+    node_ids = np.arange(1, len(coords0) + 1)
+    n_bars_x, n_bars_y = [], []
+    n_mid_x, n_mid_y, n_mid_txt = [], [], []
+
+    for idx, (i, j) in enumerate(elements):
+        u1, u2 = i + 1, j + 1
+        N_val = float(df_elements.loc[idx, "Усилие N (кН)"])
+        n_bars_x.extend([u1, u2, None])
+        n_bars_y.extend([N_val, N_val, None])
+        n_mid_x.append(0.5 * (u1 + u2))
+        n_mid_y.append(N_val)
+        n_mid_txt.append(f"{N_val:.1f}")
+
+    fig_2d = make_subplots(
+        rows=3, cols=1,
+        subplot_titles=(
+            "Эпюра продольных сил N (кН)",
+            "Эпюра перемещений по оси X — ΔX (м)",
+            "Эпюра прогибов по оси Z — ΔZ (м)",
+        ),
+        vertical_spacing=0.14,
+    )
+
+    # 1. Эпюра N
+    fig_2d.add_trace(go.Scatter(x=n_bars_x, y=n_bars_y, mode="lines", fill="tozeroy", line=dict(color="royalblue", width=2.5), name="N"), row=1, col=1)
+    if show_vals:
+        fig_2d.add_trace(go.Scatter(x=n_mid_x, y=n_mid_y, mode="text", text=n_mid_txt, textposition="top center", textfont=dict(size=9, color="navy")), row=1, col=1)
+
+    # 2. Эпюра ΔX
+    mode_pts = "lines+markers+text" if show_vals else "lines+markers"
+    fig_2d.add_trace(go.Scatter(
+        x=node_ids, y=disp[:, 0], mode=mode_pts, fill="tozeroy",
+        line=dict(color="mediumseagreen", width=2.5), marker=dict(size=5),
+        text=[f"{v:.4f}" for v in disp[:, 0]], textposition="top center", textfont=dict(size=9, color="darkgreen"), name="ΔX"
+    ), row=2, col=1)
+
+    # 3. Эпюра ΔZ
+    fig_2d.add_trace(go.Scatter(
+        x=node_ids, y=disp[:, 2], mode=mode_pts, fill="tozeroy",
+        line=dict(color="crimson", width=2.5), marker=dict(size=5),
+        text=[f"{v:.4f}" for v in disp[:, 2]], textposition="bottom center", textfont=dict(size=9, color="darkred"), name="ΔZ"
+    ), row=3, col=1)
+
+    # Настройка осей: подпись каждого номера узла и сводка значений внизу
+    n_min, n_max = float(df_elements["Усилие N (кН)"].min()), float(df_elements["Усилие N (кН)"].max())
+    dx_min, dx_max = float(np.min(disp[:, 0])), float(np.max(disp[:, 0]))
+    dz_min, dz_max = float(np.min(disp[:, 2])), float(np.max(disp[:, 2]))
+
+    fig_2d.update_xaxes(tickmode="linear", tick0=1, dtick=1, showgrid=True)
+    fig_2d.update_xaxes(title_text=f"Узлы (1..{len(coords0)}) | N мин = {n_min:.2f} кН, N макс = {n_max:.2f} кН", row=1, col=1)
+    fig_2d.update_xaxes(title_text=f"Узлы (1..{len(coords0)}) | ΔX мин = {dx_min:.4f} м, ΔX макс = {dx_max:.4f} м", row=2, col=1)
+    fig_2d.update_xaxes(title_text=f"Узлы (1..{len(coords0)}) | ΔZ мин = {dz_min:.4f} м, ΔZ макс = {dz_max:.4f} м", row=3, col=1)
+
     fig_2d.update_yaxes(title_text="N (кН)", row=1, col=1, showgrid=True)
     fig_2d.update_yaxes(title_text="ΔX (м)", row=2, col=1, showgrid=True)
     fig_2d.update_yaxes(title_text="ΔZ (м)", row=3, col=1, showgrid=True)
-    fig_2d.update_layout(height=760, showlegend=False, margin=dict(l=10, r=10, b=10, t=40))
+
+    fig_2d.update_layout(height=880, showlegend=False, margin=dict(l=10, r=10, b=20, t=40))
     st.plotly_chart(fig_2d, use_container_width=True)
 
     st.subheader("Табличные результаты")
@@ -69,6 +110,6 @@ def render_results(coords0, elements, edited_nodes, disp, df_elements, reactions
     with t1:
         st.dataframe(df_elements, use_container_width=True, height=320)
     with t2:
-        st.dataframe(pd.DataFrame({"Узел": np.arange(1, len(coords0) + 1), "ΔX (м)": np.round(disp[:, 0], 5), "ΔY (м)": np.round(disp[:, 1], 5), "ΔZ (м)": np.round(disp[:, 2], 5)}), use_container_width=True, height=320)
+        st.dataframe(pd.DataFrame({"Узел": node_ids, "ΔX (м)": np.round(disp[:, 0], 5), "ΔY (м)": np.round(disp[:, 1], 5), "ΔZ (м)": np.round(disp[:, 2], 5)}), use_container_width=True, height=320)
     with t3:
-        st.dataframe(pd.DataFrame({"Узел": np.arange(1, len(coords0) + 1)[sup_mask], "Rx (кН)": np.round(reactions[sup_mask, 0], 4), "Ry (кН)": np.round(reactions[sup_mask, 1], 4), "Rz (кН)": np.round(reactions[sup_mask, 2], 4)}), use_container_width=True)
+        st.dataframe(pd.DataFrame({"Узел": node_ids[sup_mask], "Rx (кН)": np.round(reactions[sup_mask, 0], 4), "Ry (кН)": np.round(reactions[sup_mask, 1], 4), "Rz (кН)": np.round(reactions[sup_mask, 2], 4)}), use_container_width=True)

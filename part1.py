@@ -17,13 +17,12 @@ def generate_single_cable(p_start, p_end, sag_f0, n_seg):
     n = int(n_seg)
     t = np.linspace(0.0, 1.0, n + 1)
     coords = np.outer(1.0 - t, p_start) + np.outer(t, p_end)
-    # Параболический начальный провес вниз по оси Z: 4 * f0 * t * (1 - t)
     coords[:, 2] -= 4.0 * float(sag_f0) * t * (1.0 - t)
 
     elements = [(k, k + 1) for k in range(n)]
     supports = [0, n]
-    mid_node = n // 2
-    return coords, elements, supports, mid_node
+    mid_idx = n // 2
+    return coords, elements, supports, mid_idx
 
 @st.cache_data(show_spinner=False)
 def run_solver(coords0, elements, df_nodes, EF, q_z, extra_node_idx, extra_Pz, geom_nl, steps, adaptive):
@@ -113,7 +112,7 @@ def run_solver(coords0, elements, df_nodes, EF, q_z, extra_node_idx, extra_Pz, g
         K0, _, _ = assemble(u)
         u[free] = np.linalg.solve(K0[np.ix_(free, free)], F_tot[free])
         _, F_fin, res = assemble(u)
-        logs.append("Выполнен линейный расчёт (шагов = 0).")
+        logs.append("Выполнен линейный расчёт (геометрическая нелинейность отключена или шагов = 0).")
     else:
         n_sub = max(int(steps), 15)
         for k in range(1, n_sub + 1):

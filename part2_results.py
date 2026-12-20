@@ -68,12 +68,10 @@ def render_results(coords0, elements, edited_nodes, disp, df_elements, reactions
         vertical_spacing=0.14,
     )
 
-    # 1. Эпюра N
     fig_2d.add_trace(go.Scatter(x=n_bars_x, y=n_bars_y, mode="lines", fill="tozeroy", line=dict(color="royalblue", width=2.5), name="N"), row=1, col=1)
     if show_vals:
         fig_2d.add_trace(go.Scatter(x=n_mid_x, y=n_mid_y, mode="text", text=n_mid_txt, textposition="top center", textfont=dict(size=9, color="navy")), row=1, col=1)
 
-    # 2. Эпюра ΔX
     mode_pts = "lines+markers+text" if show_vals else "lines+markers"
     fig_2d.add_trace(go.Scatter(
         x=node_ids, y=disp[:, 0], mode=mode_pts, fill="tozeroy",
@@ -81,14 +79,12 @@ def render_results(coords0, elements, edited_nodes, disp, df_elements, reactions
         text=[f"{v:.4f}" for v in disp[:, 0]], textposition="top center", textfont=dict(size=9, color="darkgreen"), name="ΔX"
     ), row=2, col=1)
 
-    # 3. Эпюра ΔZ
     fig_2d.add_trace(go.Scatter(
         x=node_ids, y=disp[:, 2], mode=mode_pts, fill="tozeroy",
         line=dict(color="crimson", width=2.5), marker=dict(size=5),
         text=[f"{v:.4f}" for v in disp[:, 2]], textposition="bottom center", textfont=dict(size=9, color="darkred"), name="ΔZ"
     ), row=3, col=1)
 
-    # Настройка осей: подпись каждого номера узла и сводка значений внизу
     n_min, n_max = float(df_elements["Усилие N (кН)"].min()), float(df_elements["Усилие N (кН)"].max())
     dx_min, dx_max = float(np.min(disp[:, 0])), float(np.max(disp[:, 0]))
     dz_min, dz_max = float(np.min(disp[:, 2])), float(np.max(disp[:, 2]))
@@ -102,7 +98,7 @@ def render_results(coords0, elements, edited_nodes, disp, df_elements, reactions
     fig_2d.update_yaxes(title_text="ΔX (м)", row=2, col=1, showgrid=True)
     fig_2d.update_yaxes(title_text="ΔZ (м)", row=3, col=1, showgrid=True)
 
-    fig_2d.update_layout(height=880, showlegend=False, margin=dict(l=10, r=10, b=20, t=40))
+    fig_2d.update_layout(height=900, showlegend=False, margin=dict(l=10, r=10, b=20, t=40))
     st.plotly_chart(fig_2d, use_container_width=True)
 
     st.subheader("Табличные результаты")

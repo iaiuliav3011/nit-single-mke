@@ -2,7 +2,8 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 from part1 import SORTAMENT, generate_single_cable, run_solver
-from part2 import render_results
+from part2_scheme import render_design_scheme
+from part2_results import render_results
 
 st.set_page_config(page_title="Расчёт нелинейной нити (КЭ 310)", layout="wide")
 st.title("Геометрически нелинейный расчёт гибкой нити (КЭ 310)")
@@ -33,33 +34,19 @@ with sheet1:
     st.info(f"Пролёт по хорде: **{span:.3f} м** | Полная длина дуги нити: **{total_len:.3f} м** | Ср. шаг: **{total_len / n_seg:.3f} м**")
 
     st.header("2. Узлы, закрепления и узловые нагрузки")
-    st.caption("Для каждого узла доступны 6 флажков закреплений (в расчёт передаются линейные связи **X, Y, Z**) и столбец сосредоточенной нагрузки **Pz (кН)**.")
     geom_sig = (round(x_s, 4), round(y_s, 4), round(z_s, 4), round(x_e, 4), round(y_e, 4), round(z_e, 4), round(sag_f0, 4), int(n_seg))
     node_rows = [
-        {
-            "Узел": idx + 1, "X (м)": round(pt[0], 4), "Y (м)": round(pt[1], 4), "Z (м)": round(pt[2], 4),
-            "X": idx in default_supports, "Y": idx in default_supports, "Z": idx in default_supports,
-            "UX": False, "UY": False, "UZ": False, "Pz (кН)": 0.0,
-        }
+        {"Узел": idx + 1, "X (м)": round(pt[0], 4), "Y (м)": round(pt[1], 4), "Z (м)": round(pt[2], 4), "X": idx in default_supports, "Y": idx in default_supports, "Z": idx in default_supports, "UX": False, "UY": False, "UZ": False, "Pz (кН)": 0.0}
         for idx, pt in enumerate(coords0)
     ]
     edited_nodes = st.data_editor(
         pd.DataFrame(node_rows), key=f"nodes_editor_{hash(geom_sig)}", use_container_width=True, height=220,
         disabled=["Узел", "X (м)", "Y (м)", "Z (м)"],
-        column_config={
-            "X": st.column_config.CheckboxColumn("X"), "Y": st.column_config.CheckboxColumn("Y"),
-            "Z": st.column_config.CheckboxColumn("Z"), "UX": st.column_config.CheckboxColumn("UX"),
-            "UY": st.column_config.CheckboxColumn("UY"), "UZ": st.column_config.CheckboxColumn("UZ"),
-            "Pz (кН)": st.column_config.NumberColumn("Pz (кН)", format="%.3f"),
-        }
+        column_config={"X": st.column_config.CheckboxColumn("X"), "Y": st.column_config.CheckboxColumn("Y"), "Z": st.column_config.CheckboxColumn("Z"), "UX": st.column_config.CheckboxColumn("UX"), "UY": st.column_config.CheckboxColumn("UY"), "UZ": st.column_config.CheckboxColumn("UZ"), "Pz (кН)": st.column_config.NumberColumn("Pz (кН)", format="%.3f")}
     )
 
     st.header("3. Задание жёсткостей")
-    stiff_mode = st.radio(
-        "Вариант задания жёсткости:",
-        ["Вариант 1: Выбор из сортамента", "Вариант 2: Ручной ввод характеристик EF (кН) и q (кН/м)"],
-        index=1, horizontal=True
-    )
+    stiff_mode = st.radio("Вариант задания жёсткости:", ["Вариант 1: Выбор из сортамента", "Вариант 2: Ручной ввод характеристик EF (кН) и q (кН/м)"], index=1, horizontal=True)
     if stiff_mode == "Вариант 1: Выбор из сортамента":
         col_s1, col_s2 = st.columns([2, 1])
         prof = SORTAMENT[col_s1.selectbox("Выберите профиль / канат из сортамента:", list(SORTAMENT.keys()))]
@@ -78,14 +65,13 @@ with sheet1:
     q_tot = q_ext - (q_self if add_sw else 0.0)
 
     col_u1, col_u2 = st.columns(2)
-    target_node = col_u1.number_input("Номер узла для сосредоточенной силы Pz", min_value=1, max_value=len(coords0), value=int(mid_node + 1), step=1)
+    target_node = col_u1.number_input("Номер узла для сосредоточенной силы Pz", min_value=1, max_value=len(coords0), value=int(mid_idx + 1), step=1)
     nodal_Pz = col_u2.number_input("Сосредоточенная нагрузка в узел Pz (кН)", value=0.0, step=0.5, format="%.3f")
-    st.caption(f"Суммарная погонная нагрузка по Z: **{q_tot:.4f} кН/м** | Узловая сила в узле №{int(target_node)}: **{nodal_Pz:.3f} кН**")
 
-    st.header("5. Настройки нелинейного расчёта")
+    st.header("5. Задание геометрической нелинейности")
     col_n1, col_n2, col_n3 = st.columns(3)
-    geom_nl = col_n1.checkbox("Геометрическая нелинейность", value=True)
-    n_steps = col_n2.slider("Количество шагов", min_value=0, max_value=300, value=25)
+    geom_nl = col_n1.checkbox("Учитывать геометрическую нелинейность (КЭ 310)", value=True)
+    n_steps = col_n2.slider("Количество шагов нагружения", min_value=0, max_value=300, value=25)
     auto_step = col_n3.checkbox("Автоматический подбор шага", value=True)
 
 with sheet2:
@@ -93,7 +79,10 @@ with sheet2:
         st.error("Длина пролёта должна быть больше нуля.")
         st.stop()
 
-    if st.button("▶ Выполнить расчёт и построить эпюры", type="primary"):
+    render_design_scheme(coords0, elements, edited_nodes, q_tot, int(target_node) - 1, nodal_Pz)
+    st.divider()
+
+    if st.button("▶ Выполнить расчёт и построить 3D-модель и эпюры", type="primary"):
         st.session_state["run_single"] = True
 
     if st.session_state.get("run_single", False):
@@ -102,4 +91,4 @@ with sheet2:
         )
         render_results(coords0, elements, edited_nodes, disp, df_el, reactions, logs)
     else:
-        st.info("Задайте параметры на первой вкладке и нажмите **«▶ Выполнить расчёт и построить эпюры»**.")
+        st.info("Проверьте расчётную схему выше и нажмите **«▶ Выполнить расчёт и построить 3D-модель и эпюры»**.")
